@@ -667,3 +667,10 @@ FooterText.Font = Enum.Font.SourceSans
 FooterText.TextSize = 14
 FooterText.TextXAlignment = Enum.TextXAlignment.Left
 FooterText.Parent = Footer
+
+print("========================================")
+print("🟢 FRH MENU CARREGADO COM SUCESSO!")
+print("🎯 Aimbot: Segure o botão DIREITO do mouse")
+print("✅ Team Check ATIVADO (só mira em inimigos)")
+print("📌 Pressione RIGHT CONTROL para abrir/fechar")
+print("========================================")
