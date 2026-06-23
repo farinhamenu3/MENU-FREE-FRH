@@ -1,5 +1,5 @@
 -- =============================================================================
--- PAINEL FRH MENU - VERSÃO COMPLETA FUNCIONAL
+-- PAINEL FRH MENU - VERSÃO COMPLETA (AIMBOT COM SUAVIDADE 5-20)
 -- =============================================================================
 
 local Players = game:GetService("Players")
@@ -8,26 +8,30 @@ local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
--- Configurações
+-- Configurações Globais
 local CheatSettings = {
 	MenuVisible = true,
 	AimbotEnabled = false,
 	FovEnabled = false,
-	FovRadius = 150,
-	Smoothness = 8,
-	TeamCheck = true,
+	FovRadius = 100,
+	Smoothness = 10,
+	TeamCheck = false,
 	WallCheck = false,
 	Whitelist = {},
 	ESPBox = true,
 	ESPName = true,
-	ESPDistance = true
+	ESPDistance = true,
+	BoxESP = false,
+	AimbotTarget = "Head"
 }
 
-local isAiming = false
+-- Variáveis para controle do Aimbot
+local aimbotConnection = nil
+local mouseMovementEnabled = true
 
 -- Criando a ScreenGui
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "FRHMenu"
+ScreenGui.Name = "FRHMenuGui_Final"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
@@ -62,7 +66,7 @@ TitleLabel.TextXAlignment = Enum.TextXAlignment.Right
 TitleLabel.Parent = MainFrame
 
 -- =============================================================================
--- ABAS
+-- GERENCIADOR DE ABAS
 -- =============================================================================
 local TabsContainer = Instance.new("Frame")
 TabsContainer.Size = UDim2.new(0, 300, 0, 35)
@@ -70,11 +74,11 @@ TabsContainer.Position = UDim2.new(0, 30, 0, 50)
 TabsContainer.BackgroundTransparency = 1
 TabsContainer.Parent = MainFrame
 
-local TabLayout = Instance.new("UIListLayout")
-TabLayout.FillDirection = Enum.FillDirection.Horizontal
-TabLayout.SortOrder = Enum.SortOrder.LayoutOrder
-TabLayout.Padding = UDim.new(0, 8)
-TabLayout.Parent = TabsContainer
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.FillDirection = Enum.FillDirection.Horizontal
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+UIListLayout.Padding = UDim.new(0, 8)
+UIListLayout.Parent = TabsContainer
 
 local PagesContainer = Instance.new("Frame")
 PagesContainer.Size = UDim2.new(0, 640, 0, 390)
@@ -83,7 +87,6 @@ PagesContainer.BackgroundTransparency = 1
 PagesContainer.Parent = MainFrame
 
 local pages = {}
-local tabButtons = {}
 
 local function createTab(name, isDefault)
 	local Page = Instance.new("ScrollingFrame")
@@ -94,6 +97,8 @@ local function createTab(name, isDefault)
 	Page.ScrollBarImageColor3 = Color3.fromRGB(168, 85, 247)
 	Page.Visible = isDefault or false
 	Page.Parent = PagesContainer
+	Page.CanvasSize = UDim2.new(0, 0, 0, 0)
+	Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	
 	local ContentStroke = Instance.new("UIStroke")
 	ContentStroke.Color = Color3.fromRGB(60, 50, 70)
@@ -114,7 +119,6 @@ local function createTab(name, isDefault)
 	TabBtn.Font = Enum.Font.GothamSemibold
 	TabBtn.TextSize = 14
 	TabBtn.Parent = TabsContainer
-	tabButtons[name] = TabBtn
 	
 	local Stroke = Instance.new("UIStroke")
 	Stroke.Color = isDefault and Color3.fromRGB(168, 85, 247) or Color3.fromRGB(60, 50, 70)
@@ -127,11 +131,12 @@ local function createTab(name, isDefault)
 
 	TabBtn.MouseButton1Click:Connect(function()
 		for _, p in pairs(pages) do p.Visible = false end
-		for _, btn in pairs(tabButtons) do 
-			btn.BackgroundColor3 = Color3.fromRGB(30, 25, 35)
-			btn.TextColor3 = Color3.fromRGB(150, 140, 160)
-			local stroke = btn:FindFirstChildOfClass("UIStroke")
-			if stroke then stroke.Color = Color3.fromRGB(60, 50, 70) end
+		for _, t in pairs(TabsContainer:GetChildren()) do 
+			if t:IsA("TextButton") then 
+				t.BackgroundColor3 = Color3.fromRGB(30, 25, 35)
+				t.TextColor3 = Color3.fromRGB(150, 140, 160)
+				t:FindFirstChildOfClass("UIStroke").Color = Color3.fromRGB(60, 50, 70)
+			end 
 		end
 		Page.Visible = true
 		TabBtn.BackgroundColor3 = Color3.fromRGB(45, 30, 60)
@@ -161,7 +166,7 @@ addLayout(AimbotPage)
 addLayout(VisuaisPage)
 
 -- =============================================================================
--- FUNÇÕES DA INTERFACE
+-- FUNÇÕES DE CRIAÇÃO DA INTERFACE
 -- =============================================================================
 
 local function createToggle(parentPage, labeltext, defaultState, callback)
@@ -271,41 +276,222 @@ local function createSlider(parentPage, labeltext, min, max, default, callback)
 end
 
 -- =============================================================================
--- CONFIGURAÇÕES DO AIMBOT
+-- FUNÇÃO PARA CRIAR O DROPDOWN DE PARTES DO CORPO
+-- =============================================================================
+
+local function createBodyPartSelector(parentPage)
+	local MainRow = Instance.new("Frame")
+	MainRow.Size = UDim2.new(1, 0, 0, 35)
+	MainRow.BackgroundTransparency = 1
+	MainRow.Parent = parentPage
+
+	local DropdownBtn = Instance.new("TextButton")
+	DropdownBtn.Size = UDim2.new(0, 155, 0, 30)
+	DropdownBtn.Position = UDim2.new(0, 0, 0, 0)
+	DropdownBtn.BackgroundColor3 = Color3.fromRGB(45, 35, 55)
+	DropdownBtn.Text = "🎯 CABEÇA"
+	DropdownBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
+	DropdownBtn.Font = Enum.Font.GothamSemibold
+	DropdownBtn.TextSize = 12
+	DropdownBtn.Parent = MainRow
+	DropdownBtn.ZIndex = 2
+	Instance.new("UICorner", DropdownBtn).CornerRadius = UDim.new(0, 4)
+
+	local DropdownIcon = Instance.new("TextLabel")
+	DropdownIcon.Size = UDim2.new(0, 20, 1, 0)
+	DropdownIcon.Position = UDim2.new(1, -20, 0, 0)
+	DropdownIcon.BackgroundTransparency = 1
+	DropdownIcon.Text = "▼"
+	DropdownIcon.TextColor3 = Color3.fromRGB(168, 85, 247)
+	DropdownIcon.Font = Enum.Font.GothamBold
+	DropdownIcon.TextSize = 11
+	DropdownIcon.Parent = DropdownBtn
+	DropdownIcon.ZIndex = 2
+
+	local OptionsContainer = Instance.new("Frame")
+	OptionsContainer.Size = UDim2.new(0, 155, 0, 75)
+	OptionsContainer.Position = UDim2.new(0, 0, 0, 33)
+	OptionsContainer.BackgroundColor3 = Color3.fromRGB(35, 28, 42)
+	OptionsContainer.BackgroundTransparency = 0
+	OptionsContainer.Visible = false
+	OptionsContainer.Parent = MainRow
+	OptionsContainer.ZIndex = 3
+	Instance.new("UICorner", OptionsContainer).CornerRadius = UDim.new(0, 4)
+
+	local OptionsStroke = Instance.new("UIStroke")
+	OptionsStroke.Color = Color3.fromRGB(60, 50, 70)
+	OptionsStroke.Thickness = 1
+	OptionsStroke.Parent = OptionsContainer
+
+	local HeadOption = Instance.new("TextButton")
+	HeadOption.Size = UDim2.new(1, 0, 0, 25)
+	HeadOption.Position = UDim2.new(0, 0, 0, 0)
+	HeadOption.BackgroundColor3 = Color3.fromRGB(168, 85, 247)
+	HeadOption.Text = "CABEÇA"
+	HeadOption.TextColor3 = Color3.fromRGB(255, 255, 255)
+	HeadOption.Font = Enum.Font.GothamSemibold
+	HeadOption.TextSize = 10
+	HeadOption.Parent = OptionsContainer
+	HeadOption.ZIndex = 3
+
+	local TorsoOption = Instance.new("TextButton")
+	TorsoOption.Size = UDim2.new(1, 0, 0, 25)
+	TorsoOption.Position = UDim2.new(0, 0, 0, 25)
+	TorsoOption.BackgroundColor3 = Color3.fromRGB(45, 35, 55)
+	TorsoOption.Text = "PEITO"
+	TorsoOption.TextColor3 = Color3.fromRGB(180, 180, 180)
+	TorsoOption.Font = Enum.Font.GothamSemibold
+	TorsoOption.TextSize = 10
+	TorsoOption.Parent = OptionsContainer
+	TorsoOption.ZIndex = 3
+
+	local PelvisOption = Instance.new("TextButton")
+	PelvisOption.Size = UDim2.new(1, 0, 0, 25)
+	PelvisOption.Position = UDim2.new(0, 0, 0, 50)
+	PelvisOption.BackgroundColor3 = Color3.fromRGB(45, 35, 55)
+	PelvisOption.Text = "CINTURA"
+	PelvisOption.TextColor3 = Color3.fromRGB(180, 180, 180)
+	PelvisOption.Font = Enum.Font.GothamSemibold
+	PelvisOption.TextSize = 10
+	PelvisOption.Parent = OptionsContainer
+	PelvisOption.ZIndex = 3
+
+	local isOpen = false
+
+	local function updateSelection(option)
+		CheatSettings.AimbotTarget = option
+		
+		local displayNames = {
+			Head = "CABEÇA",
+			Torso = "PEITO",
+			Pelvis = "CINTURA"
+		}
+		DropdownBtn.Text = "🎯 " .. displayNames[option]
+		
+		local options = {
+			{btn = HeadOption, key = "Head"},
+			{btn = TorsoOption, key = "Torso"},
+			{btn = PelvisOption, key = "Pelvis"}
+		}
+		
+		for _, item in pairs(options) do
+			if item.key == option then
+				item.btn.BackgroundColor3 = Color3.fromRGB(168, 85, 247)
+				item.btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			else
+				item.btn.BackgroundColor3 = Color3.fromRGB(45, 35, 55)
+				item.btn.TextColor3 = Color3.fromRGB(180, 180, 180)
+			end
+		end
+		
+		print("Alvo do Aimbot alterado para:", option)
+	end
+
+	DropdownBtn.MouseButton1Click:Connect(function()
+		isOpen = not isOpen
+		OptionsContainer.Visible = isOpen
+		DropdownIcon.Text = isOpen and "▲" or "▼"
+		
+		if isOpen then
+			OptionsContainer.ZIndex = 10
+			for _, child in pairs(OptionsContainer:GetDescendants()) do
+				if child:IsA("TextButton") or child:IsA("Frame") then
+					child.ZIndex = 10
+				end
+			end
+		end
+	end)
+
+	HeadOption.MouseButton1Click:Connect(function()
+		updateSelection("Head")
+		isOpen = false
+		OptionsContainer.Visible = false
+		DropdownIcon.Text = "▼"
+	end)
+
+	TorsoOption.MouseButton1Click:Connect(function()
+		updateSelection("Torso")
+		isOpen = false
+		OptionsContainer.Visible = false
+		DropdownIcon.Text = "▼"
+	end)
+
+	PelvisOption.MouseButton1Click:Connect(function()
+		updateSelection("Pelvis")
+		isOpen = false
+		OptionsContainer.Visible = false
+		DropdownIcon.Text = "▼"
+	end)
+
+	UserInputService.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 and isOpen then
+			task.wait(0.1)
+			local mousePos = UserInputService:GetMouseLocation()
+			local absPos = OptionsContainer.AbsolutePosition
+			local absSize = OptionsContainer.AbsoluteSize
+			local btnAbsPos = DropdownBtn.AbsolutePosition
+			local btnAbsSize = DropdownBtn.AbsoluteSize
+			
+			local clickedInside = (mousePos.X >= absPos.X and mousePos.X <= absPos.X + absSize.X and
+								  mousePos.Y >= absPos.Y and mousePos.Y <= absPos.Y + absSize.Y)
+			local clickedOnButton = (mousePos.X >= btnAbsPos.X and mousePos.X <= btnAbsPos.X + btnAbsSize.X and
+									mousePos.Y >= btnAbsPos.Y and mousePos.Y <= btnAbsPos.Y + btnAbsSize.Y)
+			
+			if not clickedInside and not clickedOnButton then
+				isOpen = false
+				OptionsContainer.Visible = false
+				DropdownIcon.Text = "▼"
+			end
+		end
+	end)
+
+	updateSelection("Head")
+	return MainRow
+end
+
+-- =============================================================================
+-- ABA: AIMBOT
 -- =============================================================================
 
 createToggle(AimbotPage, "Ativar Aimbot", false, function(state) 
 	CheatSettings.AimbotEnabled = state 
-	print("[FRH] Aimbot:", state)
+	print("Aimbot:", state)
 end)
 
 createToggle(AimbotPage, "Ativar FOV", false, function(state) 
 	CheatSettings.FovEnabled = state 
+	print("FOV:", state)
 end)
 
-createToggle(AimbotPage, "Team Check (Ignorar Aliados)", true, function(state) 
+createBodyPartSelector(AimbotPage)
+
+local Spacer = Instance.new("Frame")
+Spacer.Size = UDim2.new(1, 0, 0, 45)
+Spacer.BackgroundTransparency = 1
+Spacer.Parent = AimbotPage
+
+createToggle(AimbotPage, "Team Check (Ignorar Aliados)", false, function(state) 
 	CheatSettings.TeamCheck = state 
 end)
 
-createToggle(AimbotPage, "Wall Check", false, function(state) 
+createToggle(AimbotPage, "Wall Check (Ignorar Atrás de Paredes)", false, function(state) 
 	CheatSettings.WallCheck = state 
 end)
 
-createSlider(AimbotPage, "Raio do FOV", 30, 300, 150, function(val) 
+createSlider(AimbotPage, "Raio do FOV", 30, 300, 100, function(val) 
 	CheatSettings.FovRadius = val 
 end)
 
-createSlider(AimbotPage, "Suavidade", 5, 20, 8, function(val) 
+createSlider(AimbotPage, "Suavidade (Smoothness)", 5, 20, 10, function(val) 
 	CheatSettings.Smoothness = val 
+	print("Suavidade:", val)
 end)
 
--- =============================================================================
 -- WHITELIST
--- =============================================================================
 local WhitelistTitle = Instance.new("TextLabel")
 WhitelistTitle.Size = UDim2.new(1, 0, 0, 25)
 WhitelistTitle.BackgroundTransparency = 1
-WhitelistTitle.Text = "Whitelist (Marcar para IGNORAR):"
+WhitelistTitle.Text = "Whitelist de Jogadores (Marque para IGNORAR):"
 WhitelistTitle.TextColor3 = Color3.fromRGB(168, 85, 247)
 WhitelistTitle.Font = Enum.Font.GothamBold
 WhitelistTitle.TextSize = 13
@@ -325,9 +511,6 @@ WhitelistScroll.BackgroundTransparency = 1
 WhitelistScroll.ScrollBarThickness = 3
 WhitelistScroll.ScrollBarImageColor3 = Color3.fromRGB(168, 85, 247)
 WhitelistScroll.Parent = WhitelistFrame
-
-WhitelistScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
-WhitelistScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 
 local WLList = Instance.new("UIListLayout")
 WLList.Padding = UDim.new(0, 5)
@@ -385,7 +568,7 @@ Players.PlayerRemoving:Connect(updateWhitelistUI)
 updateWhitelistUI()
 
 -- =============================================================================
--- VISUAIS
+-- ABA: VISUAIS
 -- =============================================================================
 
 createToggle(VisuaisPage, "ESP 2D Box", true, function(state) 
@@ -400,8 +583,12 @@ createToggle(VisuaisPage, "ESP Distância", true, function(state)
 	CheatSettings.ESPDistance = state 
 end)
 
+createToggle(VisuaisPage, "Highlight ESP (Inimigos)", false, function(state) 
+	CheatSettings.BoxESP = state 
+end)
+
 -- =============================================================================
--- ESP 2D
+-- SISTEMA DE ESP 2D
 -- =============================================================================
 local ESPObjects = {}
 
@@ -414,21 +601,21 @@ local function CreateESPObject(player)
 		Distance = Drawing.new("Text")
 	}
 	
-	espData.Box.Color = Color3.fromRGB(168, 85, 247)
-	espData.Box.Thickness = 1.5
+	espData.Box.Color = Color3.fromRGB(140, 140, 150)
+	espData.Box.Thickness = 2.0
 	espData.Box.Filled = false
-	espData.Box.Transparency = 0.8
+	espData.Box.Transparency = 0.4
 	espData.Box.Visible = false
 	
 	espData.Name.Color = Color3.fromRGB(255, 255, 255)
-	espData.Name.Size = 13
+	espData.Name.Size = 12
 	espData.Name.Font = 2
 	espData.Name.Center = true
 	espData.Name.Outline = true
 	espData.Name.OutlineColor = Color3.fromRGB(0, 0, 0)
 	espData.Name.Visible = false
 	
-	espData.Distance.Color = Color3.fromRGB(255, 255, 255)
+	espData.Distance.Color = Color3.fromRGB(200, 200, 200)
 	espData.Distance.Size = 11
 	espData.Distance.Font = 2
 	espData.Distance.Center = true
@@ -469,7 +656,7 @@ local function UpdateESP()
 		local headScreen = Camera:WorldToViewportPoint(headPart.Position + Vector3.new(0, 0.5, 0))
 		
 		local height = math.abs(headScreen.Y - footScreen.Y) + 10
-		local width = height * 0.5
+		local width = height * 0.8
 		
 		local boxX = rootPos.X - width/2
 		local boxY = headScreen.Y - 5
@@ -478,19 +665,13 @@ local function UpdateESP()
 			espData.Box.Visible = true
 			espData.Box.Size = Vector2.new(width, height)
 			espData.Box.Position = Vector2.new(boxX, boxY)
-			
-			if player.Team and LocalPlayer.Team and player.Team == LocalPlayer.Team then
-				espData.Box.Color = Color3.fromRGB(0, 255, 0)
-			else
-				espData.Box.Color = Color3.fromRGB(255, 0, 0)
-			end
 		else
 			espData.Box.Visible = false
 		end
 		
 		if CheatSettings.ESPName then
 			espData.Name.Visible = true
-			espData.Name.Position = Vector2.new(rootPos.X, footScreen.Y + 15)
+			espData.Name.Position = Vector2.new(rootPos.X, boxY + height + 2)
 			espData.Name.Text = player.Name
 		else
 			espData.Name.Visible = false
@@ -498,7 +679,7 @@ local function UpdateESP()
 		
 		if CheatSettings.ESPDistance then
 			espData.Distance.Visible = true
-			espData.Distance.Position = Vector2.new(rootPos.X, headScreen.Y - 20)
+			espData.Distance.Position = Vector2.new(rootPos.X, boxY - 18)
 			espData.Distance.Text = string.format("%.1f m", distance)
 		else
 			espData.Distance.Visible = false
@@ -507,7 +688,17 @@ local function UpdateESP()
 end
 
 Players.PlayerAdded:Connect(function(player)
-	task.spawn(function() CreateESPObject(player) end)
+	task.spawn(function()
+		CreateESPObject(player)
+		player.CharacterAdded:Connect(function()
+			task.wait(0.1)
+			if ESPObjects[player] then
+				ESPObjects[player].Box.Visible = false
+				ESPObjects[player].Name.Visible = false
+				ESPObjects[player].Distance.Visible = false
+			end
+		end)
+	end)
 end)
 
 for _, player in pairs(Players:GetPlayers()) do
@@ -517,9 +708,68 @@ end
 RunService.RenderStepped:Connect(UpdateESP)
 
 -- =============================================================================
+-- SISTEMA DE HIGHLIGHT ESP
+-- =============================================================================
+local function ApplyHighlightESP(player)
+	if player == LocalPlayer then return end
+
+	local function onCharacterAdded(character)
+		local humanoidRootPart = character:WaitForChild("HumanoidRootPart", 5)
+		local humanoid = character:WaitForChild("Humanoid", 5)
+		if not humanoidRootPart or not humanoid then return end
+
+		local existingEsp = character:FindFirstChild("VisualESP")
+		if existingEsp then existingEsp:Destroy() end
+
+		local HighlightFrame = Instance.new("Highlight")
+		HighlightFrame.Name = "VisualESP"
+		
+		HighlightFrame.FillTransparency = 1        
+		HighlightFrame.OutlineColor = Color3.fromRGB(168, 85, 247) 
+		HighlightFrame.OutlineTransparency = 0     
+		HighlightFrame.Adornee = character
+		
+		if CheatSettings.BoxESP and (player.Team ~= LocalPlayer.Team or player.Team == nil) then
+			HighlightFrame.Enabled = true
+		else
+			HighlightFrame.Enabled = false
+		end
+		
+		HighlightFrame.Parent = character
+
+		local connection
+		connection = humanoid.Died:Connect(function()
+			if HighlightFrame then HighlightFrame:Destroy() end
+			if connection then connection:Disconnect() end
+		end)
+	end
+
+	if player.Character then task.spawn(onCharacterAdded, player.Character) end
+	player.CharacterAdded:Connect(function(char) task.spawn(onCharacterAdded, char) end)
+end
+
+Players.PlayerAdded:Connect(ApplyHighlightESP)
+for _, p in pairs(Players:GetPlayers()) do task.spawn(ApplyHighlightESP, p) end
+
+RunService.Heartbeat:Connect(function()
+	for _, p in pairs(Players:GetPlayers()) do
+		if p.Character and p ~= LocalPlayer then
+			local esp = p.Character:FindFirstChild("VisualESP")
+			if esp then
+				if CheatSettings.BoxESP and (p.Team ~= LocalPlayer.Team or p.Team == nil) then
+					esp.Enabled = true
+				else
+					esp.Enabled = false
+				end
+			end
+		end
+	end
+end)
+
+-- =============================================================================
 -- ABRIR/FECHAR
 -- =============================================================================
-UserInputService.InputBegan:Connect(function(input)
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if input.KeyCode == Enum.KeyCode.RightControl then
 		CheatSettings.MenuVisible = not CheatSettings.MenuVisible
 		MainFrame.Visible = CheatSettings.MenuVisible
@@ -545,24 +795,56 @@ local function IsVisible(targetCharacter)
 end
 
 -- =============================================================================
--- AIMBOT - VERSÃO QUE FUNCIONOU
+-- FUNÇÃO PARA OBTER A PARTE DO CORPO DO ALVO
 -- =============================================================================
-
-local FOVCircle = Drawing.new("Circle")
-FOVCircle.Color = Color3.fromRGB(168, 85, 247)
-FOVCircle.Thickness = 1.5
-FOVCircle.Filled = false
-FOVCircle.Transparency = 0.8
-
-local function GetClosestEnemy()
-	local closest = nil
-	local closestDist = math.huge
-	local mousePos = UserInputService:GetMouseLocation()
+local function GetTargetPart(character)
+	if not character then return nil end
 	
+	local targetPart = nil
+	local targetChoice = CheatSettings.AimbotTarget or "Head"
+	
+	if targetChoice == "Head" then
+		targetPart = character:FindFirstChild("Head")
+	elseif targetChoice == "Torso" then
+		targetPart = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+	elseif targetChoice == "Pelvis" then
+		targetPart = character:FindFirstChild("LowerTorso") or character:FindFirstChild("HumanoidRootPart")
+	end
+	
+	return targetPart
+end
+
+-- =============================================================================
+-- AIMBOT CORRIGIDO - FUNCIONA COM ARMA
+-- =============================================================================
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Color = Color3.fromRGB(180, 180, 190)
+FOVCircle.Thickness = 2
+FOVCircle.Filled = false
+FOVCircle.Transparency = 0.6
+FOVCircle.Visible = false
+
+-- Função para verificar se o jogador é inimigo
+local function IsEnemy(player)
+	if player == LocalPlayer then return false end
+	if CheatSettings.TeamCheck then
+		if player.Team and LocalPlayer.Team and player.Team == LocalPlayer.Team then
+			return false
+		end
+	end
+	return true
+end
+
+local function GetClosestPlayerToCenter()
+	local closestPlayer = nil
+	local shortestDistance = math.huge
+	
+	local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+
 	for _, player in pairs(Players:GetPlayers()) do
 		if player == LocalPlayer then continue end
 		if CheatSettings.Whitelist[player.UserId] then continue end
-		if CheatSettings.TeamCheck and player.Team == LocalPlayer.Team then continue end
+		if not IsEnemy(player) then continue end
 		
 		local char = player.Character
 		if not char then continue end
@@ -570,80 +852,87 @@ local function GetClosestEnemy()
 		local humanoid = char:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.Health <= 0 then continue end
 		
-		local root = char:FindFirstChild("HumanoidRootPart")
-		if not root then continue end
+		local rootPart = char:FindFirstChild("HumanoidRootPart")
+		if not rootPart then continue end
 		
 		if CheatSettings.WallCheck and not IsVisible(char) then continue end
 		
-		local pos, onScreen = Camera:WorldToViewportPoint(root.Position)
+		local targetPart = GetTargetPart(char)
+		if not targetPart then continue end
+		
+		local pos, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
 		if not onScreen then continue end
 		
-		local dist = (Vector2.new(pos.X, pos.Y) - mousePos).Magnitude
+		local magnitude = (Vector2.new(pos.X, pos.Y) - screenCenter).Magnitude
 		
-		if CheatSettings.FovEnabled and dist > CheatSettings.FovRadius then
-			continue
-		end
-		
-		if dist < closestDist then
-			closestDist = dist
-			closest = player
+		if CheatSettings.FovEnabled then
+			if magnitude < CheatSettings.FovRadius and magnitude < shortestDistance then
+				shortestDistance = magnitude
+				closestPlayer = player
+			end
+		else
+			if magnitude < shortestDistance then
+				shortestDistance = magnitude
+				closestPlayer = player
+			end
 		end
 	end
-	
-	return closest
+	return closestPlayer
 end
 
+-- Função principal do aimbot
 local function DoAimbot()
 	if not CheatSettings.AimbotEnabled then return end
 	
-	local target = GetClosestEnemy()
+	local target = GetClosestPlayerToCenter()
 	if not target then return end
 	
 	local char = target.Character
 	if not char then return end
 	
-	local head = char:FindFirstChild("Head")
-	if not head then return end
+	local targetPart = GetTargetPart(char)
+	if not targetPart then return end
 	
-	local headPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+	-- Pega a posição do alvo na tela
+	local targetPos, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
 	if not onScreen then return end
 	
+	-- Pega a posição atual do mouse
 	local mousePos = UserInputService:GetMouseLocation()
 	
-	local deltaX = (headPos.X - mousePos.X) / CheatSettings.Smoothness
-	local deltaY = (headPos.Y - mousePos.Y) / CheatSettings.Smoothness
+	-- Calcula a diferença entre o alvo e o mouse
+	local targetCoords = Vector2.new(targetPos.X, targetPos.Y)
+	local delta = targetCoords - mousePos
 	
-	if math.abs(deltaX) > 0.5 or math.abs(deltaY) > 0.5 then
-		mousemoverel(deltaX, deltaY)
-	end
+	-- Se a distância for muito pequena, não move (evita tremor)
+	if delta.Magnitude < 0.5 then return end
+	
+	-- Aplica suavidade
+	local smoothDelta = delta / CheatSettings.Smoothness
+	
+	-- Move o mouse suavemente em direção ao alvo
+	mousemoverel(smoothDelta.X, smoothDelta.Y)
 end
 
-UserInputService.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton2 then
-		isAiming = true
-		if CheatSettings.AimbotEnabled then
-			DoAimbot()
-		end
-	end
+-- Conecta o aimbot ao RenderStepped
+if aimbotConnection then
+	aimbotConnection:Disconnect()
+	aimbotConnection = nil
+end
+
+aimbotConnection = RunService.RenderStepped:Connect(function()
+	DoAimbot()
 end)
 
-UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton2 then
-		isAiming = false
-	end
-end)
-
+-- Desenho do FOV Circle
 RunService.RenderStepped:Connect(function()
 	if CheatSettings.MenuVisible and CheatSettings.FovEnabled and CheatSettings.AimbotEnabled then
-		FOVCircle.Position = UserInputService:GetMouseLocation()
+		local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+		FOVCircle.Position = screenCenter
 		FOVCircle.Radius = CheatSettings.FovRadius
 		FOVCircle.Visible = true
 	else
 		FOVCircle.Visible = false
-	end
-	
-	if CheatSettings.AimbotEnabled and isAiming then
-		DoAimbot()
 	end
 end)
 
@@ -661,16 +950,28 @@ local FooterText = Instance.new("TextLabel")
 FooterText.Size = UDim2.new(1, -20, 1, 0)
 FooterText.Position = UDim2.new(0, 15, 0, 0)
 FooterText.BackgroundTransparency = 1
-FooterText.Text = "FRH MENU | Aimbot: Segure Botão DIREITO | Team Check ATIVADO"
+FooterText.Text = "Status: Conectado | Suavidade: 5-20 | Aimbot Auto | Alvo: CABEÇA"
 FooterText.TextColor3 = Color3.fromRGB(150, 140, 160)
 FooterText.Font = Enum.Font.SourceSans
-FooterText.TextSize = 14
+FooterText.TextSize = 13
 FooterText.TextXAlignment = Enum.TextXAlignment.Left
 FooterText.Parent = Footer
 
-print("========================================")
-print("🟢 FRH MENU CARREGADO COM SUCESSO!")
-print("🎯 Aimbot: Segure o botão DIREITO do mouse")
-print("✅ Team Check ATIVADO (só mira em inimigos)")
-print("📌 Pressione RIGHT CONTROL para abrir/fechar")
-print("========================================")
+local displayNames = {
+	Head = "CABEÇA",
+	Torso = "PEITO",
+	Pelvis = "CINTURA"
+}
+
+local function updateFooter()
+	FooterText.Text = "Status: Conectado | Suavidade: 5-20 | Aimbot Auto | Alvo: " .. displayNames[CheatSettings.AimbotTarget]
+end
+
+local function checkTargetChange()
+	local currentTarget = displayNames[CheatSettings.AimbotTarget]
+	if FooterText.Text ~= "Status: Conectado | Suavidade: 5-20 | Aimbot Auto | Alvo: " .. currentTarget then
+		updateFooter()
+	end
+end
+
+RunService.Heartbeat:Connect(checkTargetChange)
